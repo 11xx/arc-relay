@@ -1,12 +1,13 @@
 [project]
 name = "arc-relay"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local Markdown handoffs for web chats and coding agents"
 requires-python = ">=3.11"
-dependencies = ["mcp>=2,<3"]
+dependencies = ["mcp>=2,<3", "pydantic>=2,<3"]
 
 [project.scripts]
 arc-relay = "arc_relay:main"
+arc-relay-runtime = "arc_relay.runtime:main"
 
 [build-system]
 requires = ["hatchling"]

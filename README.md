@@ -19,8 +19,12 @@ uv run arc-relay read parser-idea --revision 1
 ```
 
 Use `--file -` for stdin and `read --json` for Markdown plus its receipt.
-Listings include the total and `next_offset`; follow it with `--offset` for
-all matching documents. `--query` searches the latest title and body.
+Listings show at most 20 compact recent rows by default. Use `--limit`,
+`--project`, `--query`, and `--since 2026-01-01T00:00:00Z` to narrow them.
+`list --json` returns typed summaries, a total, and `next_offset`. Fetch more
+pages only when needed; an explicit `--query` searches titles and bodies.
+Ordinary listing reads metadata only. Pages reflect live state, so concurrent
+updates can change offset pagination. See the [handoff contract](docs/handoff-contract.md).
 
 ## Storage
 
@@ -45,8 +49,9 @@ Each save publishes an immutable revision directory containing the exact
 UTF-8 Markdown and a receipt with its key, revision, title, project, UTC save
 time, and SHA-256. Files are flushed before publication. A private store lock
 serializes saves, and a changed document requires the expected current
-revision. An identical retry returns the existing receipt. Read operations
-verify the stored digest and never create the store. The store uses mode
+revision. An identical retry returns the existing receipt. Reading a body
+verifies its digest; listing validates metadata identity without opening bodies.
+Neither operation creates the store. The store uses mode
 0700, files use 0600, and symlinks within the store are refused. Linux/POSIX
 filesystem semantics are required.
 
@@ -76,21 +81,10 @@ key principal needs Tunnels Read + Use; an admin key is not a runtime key.
 Keep credentials in a local secret store, outside this repository and the
 handoff store. Consult `tunnel-client help quickstart` for credential references.
 
-A managed runtime can attach an existing tunnel:
-
-```sh
-tunnel-client runtimes connect --alias arc-relay --profile arc-relay \
-  --tunnel-id tunnel_EXAMPLE \
-  --runtime-api-key env:CONTROL_PLANE_API_KEY \
-  --mcp-command '/path/to/arc-relay/.venv/bin/arc-relay serve'
-tunnel-client runtimes status arc-relay --json
-```
-
-Supply CONTROL_PLANE_API_KEY through the credential store before launching;
-never paste its value into a chat or a command argument. Ensure the managed
-runtime receives the intended XDG_AI_HOME, or use the relay's explicit local
-`--root /path/to/data/arc-relay` before `serve`. Verify the generated runtime's
-access restrictions before connecting it to a workspace.
+For a temporary managed runtime, `tunnel-client runtimes connect` can attach
+an existing tunnel to the stdio command. For a persistent installation use the
+foreground launcher and user-service template below. Run only one supervisor
+for a tunnel; stop any managed runtime before starting its systemd service.
 
 In web ChatGPT, enable Developer mode and create an app using the Tunnel
 connection. Select the associated tunnel while the runtime is running. Check
@@ -107,6 +101,73 @@ A useful chat instruction is: "Save each settled topic as a self-contained
 Markdown handoff. Keep accepted exact wording verbatim, separate decisions
 from proposals, list unresolved questions, and return the saved key and
 revision. Read an existing document before revising it."
+
+## User service and credentials
+
+The package installs `arc-relay-runtime` beside `arc-relay`. Its `run` command
+executes tunnel-client in the foreground; systemd owns restarts and stops the
+whole process group. The stdio child does not inherit the tunnel API-key
+environment or the systemd credential-directory variable.
+
+Configuration defaults to `$XDG_CONFIG_HOME/arc-relay/runtime.toml`:
+
+```toml
+tunnel_client = "~/.local/share/tunnel-client/VERSION/tunnel-client"
+tunnel_id = "tunnel_EXAMPLE"
+ai_home = "~/.local/ai"
+```
+
+XDG_AI_HOME in the service environment takes precedence over ai_home. Install
+the official pinned tunnel-client binary and verify its release checksum; the
+Python package does not download or update it automatically.
+
+The portable systemd unit uses an encrypted, user-scoped credential named
+`arc-relay-api-key`. Encrypt it from your secret store without exposing it in
+command arguments or writing a plaintext file. The encrypted deployment copy
+is not a substitute for the canonical secret store. Rotate it from that source
+and restart the service when the key changes. User-scoped systemd credential
+support is required for this unit. A manual foreground run can instead receive
+CONTROL_PLANE_API_KEY from the environment.
+
+```sh
+arc-relay-runtime unit > arc-relay.service
+# Install the generated unit, runtime.toml, and encrypted credential through
+# the configuration repository that owns the deployment.
+systemctl --user daemon-reload
+systemctl --user enable --now arc-relay.service
+arc-relay-runtime status
+journalctl --user -u arc-relay.service
+```
+
+The generator accepts `--config`, and `unit --credential` / `--executable`, for
+nondefault installation paths. Runtime state and the loopback health URL live
+under `$XDG_RUNTIME_DIR/arc-relay` (a user-state fallback is used outside a login
+session). The service starts with the user manager; boot without login also
+depends on that host's user-manager/linger policy. Network availability and
+ChatGPT availability are distinct from local process health.
+
+## Installation and updates
+
+Use an installed wheel for a service, so checkout edits do not change a live
+process unexpectedly. With uv and a checked source revision:
+
+```sh
+uv sync --locked
+uv run pytest -q
+uv run ruff check src tests
+uv run ruff format --check src tests
+uv build
+uv export --locked --no-dev --no-emit-project --no-hashes -o dist/constraints.txt
+uv tool install --force --constraints dist/constraints.txt dist/arc_relay-0.2.0-py3-none-any.whl
+```
+
+Use the wheel matching the selected package version. Retain the previous
+wheel and constraints for rollback, stop the service for installation, deploy
+its unit/configuration from the owning configuration repository, then restart
+and check readiness plus a handoff roundtrip. Stored revisions are independent
+of the installed package. No automatic update or schema migration runs at boot.
+Refresh the developer-mode plugin when tool metadata changes. A future public
+plugin would require its own reviewed metadata-release workflow.
 
 ## Development
 
