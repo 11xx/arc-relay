@@ -146,6 +146,16 @@ session). The service starts with the user manager; boot without login also
 depends on that host's user-manager/linger policy. Network availability and
 ChatGPT availability are distinct from local process health.
 
+## Versions
+
+Releases use the publication date as `YYYY.M.D`, without leading zeros.
+Additional releases on the same day append a positive integer:
+`2026.9.9`, `2026.9.9.1`, `2026.9.9.2`, then `2026.9.10` on the next day.
+These are PEP 440 numeric release segments. Do not use a `.0` suffix: it
+compares equal to the three-part date and does not identify another release.
+Published versions are immutable. This convention names releases; protocol
+and storage compatibility are specified by the handoff contract.
+
 ## Installation and updates
 
 Use an installed wheel for a service, so checkout edits do not change a live
@@ -158,7 +168,7 @@ uv run ruff check src tests
 uv run ruff format --check src tests
 uv build
 uv export --locked --no-dev --no-emit-project --no-hashes -o dist/constraints.txt
-uv tool install --force --constraints dist/constraints.txt dist/arc_relay-0.2.1-py3-none-any.whl
+uv tool install --force --constraints dist/constraints.txt dist/arc_relay-2026.9.9-py3-none-any.whl
 ```
 
 Use the wheel matching the selected package version. Retain the previous

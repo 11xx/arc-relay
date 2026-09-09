@@ -1,6 +1,6 @@
 [project]
 name = "arc-relay"
-version = "0.2.1"
+version = "2026.9.9"
 description = "Local Markdown handoffs for web chats and coding agents"
 requires-python = ">=3.11"
 dependencies = ["mcp>=2,<3", "pydantic>=2,<3"]
@@ -14,4 +14,4 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.11"]
+dev = ["pytest>=8", "ruff>=0.11", "packaging>=24"]

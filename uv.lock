@@ -31,7 +31,7 @@ wheels = [
 
 [[package]]
 name = "arc-relay"
-version = "0.2.1"
+version = "2026.9.9"
 source = { editable = "." }
 dependencies = [
     { name = "mcp" },
@@ -40,6 +40,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "packaging" },
     { name = "pytest" },
     { name = "ruff" },
 ]
@@ -52,6 +53,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "packaging", specifier = ">=24" },
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.11" },
 ]
