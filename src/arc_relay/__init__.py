@@ -11,6 +11,7 @@ import sys
 import tempfile
 from contextlib import contextmanager
 from datetime import UTC, datetime
+from importlib.metadata import version
 from pathlib import Path
 
 from .models import Document, Listing, Receipt, Summary
@@ -253,6 +254,9 @@ def server(store):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--version", action="version", version="%(prog)s " + version("arc-relay")
+    )
     parser.add_argument(
         "--root", type=Path, help="Local storage override (not exposed over MCP)"
     )

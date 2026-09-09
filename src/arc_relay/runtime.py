@@ -10,6 +10,7 @@ import tempfile
 import tomllib
 import urllib.parse
 import urllib.request
+from importlib.metadata import version
 from importlib.resources import files
 from pathlib import Path
 
@@ -151,6 +152,9 @@ def unit(executable, config, credential):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--version", action="version", version="%(prog)s " + version("arc-relay")
+    )
     parser.add_argument("--config", type=Path, default=config_path())
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser(
