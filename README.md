@@ -158,7 +158,7 @@ uv run ruff check src tests
 uv run ruff format --check src tests
 uv build
 uv export --locked --no-dev --no-emit-project --no-hashes -o dist/constraints.txt
-uv tool install --force --constraints dist/constraints.txt dist/arc_relay-0.2.0-py3-none-any.whl
+uv tool install --force --constraints dist/constraints.txt dist/arc_relay-0.2.1-py3-none-any.whl
 ```
 
 Use the wheel matching the selected package version. Retain the previous
@@ -182,3 +182,7 @@ Tests exercise the CLI and a real stdio MCP subprocess, revision conflicts,
 retries, concurrent saves, permissions, path boundaries, and integrity checks.
 The relay makes no model-inference API calls. Tunnel availability, credentials,
 ChatGPT confirmations, and account limits are outside its storage contract.
+
+To exercise actual user-service credential loading with synthetic data, run
+`ARC_RELAY_SYSTEMD_TESTS=1 uv run pytest -q tests/test_runtime.py` on a host
+with a running user systemd manager and user-scoped credential support.

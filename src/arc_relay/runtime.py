@@ -130,6 +130,10 @@ def status():
 
 
 def unit(executable, config, credential):
+    for path in (executable, config, credential):
+        if any(ord(character) < 32 for character in str(path)):
+            raise ValueError("Unit paths cannot contain control characters")
+
     def quote(path):
         return (
             '"'
@@ -141,7 +145,7 @@ def unit(executable, config, credential):
     return (
         template.replace("@EXECUTABLE@", quote(executable))
         .replace("@CONFIG@", quote(config))
-        .replace("@CREDENTIAL@", quote(f"arc-relay-api-key:{credential}"))
+        .replace("@CREDENTIAL@", f"arc-relay-api-key:{credential}".replace("%", "%%"))
     )
 
 

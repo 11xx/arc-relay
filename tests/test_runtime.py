@@ -87,8 +87,54 @@ def test_unit_quotes_paths_and_keeps_one_supervisor():
         "/home/example/key.cred",
     )
     assert "100%% tools/runtime" in output
-    assert (
-        'LoadCredentialEncrypted="arc-relay-api-key:/home/example/key.cred"' in output
-    )
+    assert "LoadCredentialEncrypted=arc-relay-api-key:/home/example/key.cred" in output
     assert "Restart=on-failure" in output
     assert "runtimes connect" not in output
+
+
+def test_systemd_loads_rendered_credential(tmp_path):
+    import uuid
+
+    import pytest
+
+    if os.environ.get("ARC_RELAY_SYSTEMD_TESTS") != "1":
+        pytest.skip("Requires a running user systemd manager and credential support")
+    credential = tmp_path / "key.cred"
+    subprocess.run(
+        [
+            "systemd-creds",
+            "encrypt",
+            "--user",
+            "--name=arc-relay-api-key",
+            "-",
+            str(credential),
+        ],
+        input=b"synthetic-service-probe",
+        capture_output=True,
+        check=True,
+    )
+    text = unit("/usr/bin/true", "/unused/config", credential)
+    directive = next(
+        line
+        for line in text.splitlines()
+        if line.startswith("LoadCredentialEncrypted=")
+    )
+    result = subprocess.run(
+        [
+            "systemd-run",
+            "--user",
+            "--wait",
+            "--pipe",
+            "--collect",
+            "--unit=arc-relay-probe-" + uuid.uuid4().hex[:10],
+            "-p",
+            directive,
+            sys.executable,
+            "-c",
+            "import os,pathlib; assert (pathlib.Path(os.environ['CREDENTIALS_DIRECTORY'])/'arc-relay-api-key').stat().st_size > 0",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
