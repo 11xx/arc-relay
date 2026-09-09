@@ -1,0 +1,6 @@
+[gates.test]
+command = "uv run pytest -q"
+[gates.lint]
+command = "uv run ruff check src tests && uv run ruff format --check src tests"
+[gates.build]
+command = "uv build"
