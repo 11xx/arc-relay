@@ -99,12 +99,14 @@ def test_real_stdio_mcp(tmp_path):
                 "read_handoff",
                 "list_handoffs",
             }
+            assert all(tool.output_schema for tool in tools.tools)
             for name in ["topic-one", "topic-two"]:
                 saved = await client.call_tool(
                     "save_handoff",
                     {"key": name, "title": name, "markdown": "# Exact arcs.\n"},
                 )
                 assert not saved.is_error
+                assert saved.structured_content["revision"] == 1
                 assert json.loads(saved.content[0].text)["revision"] == 1
             read = await client.call_tool("read_handoff", {"key": "topic-one"})
             assert json.loads(read.content[0].text)["markdown"] == "# Exact arcs.\n"
@@ -136,3 +138,77 @@ def test_real_stdio_mcp(tmp_path):
             )
 
     asyncio.run(run())
+
+
+def test_cli_listing_does_not_read_unrelated_bodies(tmp_path):
+    root = tmp_path / "store"
+    store = Store(root)
+    store.save("wanted", "Wanted", "# Included", project="a")
+    store.save("unrelated", "Unrelated", "# Do not read", project="b")
+    (root / "unrelated/00000001/handoff.md").rename(
+        root / "unrelated/00000001/unavailable.md"
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "arc_relay",
+            "--root",
+            str(root),
+            "list",
+            "--project",
+            "a",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "wanted" in result.stdout and "unrelated" not in result.stdout
+
+
+def test_recent_compact_pages_and_since(tmp_path):
+    store = Store(tmp_path / "store")
+    for number in range(25):
+        key = f"topic-{number:02d}"
+        store.save(key, f"Topic {number}", "# Content")
+        path = store.root / key / "00000001/metadata.json"
+        metadata = json.loads(path.read_text())
+        metadata["saved_at"] = f"2026-09-09T00:{number:02d}:00+00:00"
+        path.write_text(json.dumps(metadata))
+    result = store.listing()
+    assert len(result["items"]) == 20
+    assert result["total"] == 25 and result["next_offset"] == 20
+    assert result["items"][0]["key"] == "topic-24"
+    assert all(
+        "sha256" not in item and "markdown" not in item for item in result["items"]
+    )
+    assert len(store.listing(offset=20)["items"]) == 5
+    assert store.listing(since="2026-09-09T00:23:00Z")["total"] == 2
+    assert store.listing(since="2026-09-08T21:23:00-03:00")["total"] == 2
+    with pytest.raises(ValueError, match="timezone"):
+        store.listing(since="2026-09-09")
+
+
+def test_title_search_does_not_open_body_and_cli_json(tmp_path):
+    store = Store(tmp_path / "store")
+    store.save("visible", "Find Me", "# Secret text")
+    (store.root / "visible/00000001/handoff.md").unlink()
+    assert store.listing(query="find me")["total"] == 1
+    with pytest.raises(FileNotFoundError):
+        store.listing(query="secret")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "arc_relay",
+            "--root",
+            str(store.root),
+            "list",
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert json.loads(result.stdout)["items"][0]["key"] == "visible"

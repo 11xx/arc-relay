@@ -1,0 +1,22 @@
+# Generated from the installed arc-relay package; deploy through its owning configuration repository.
+[Unit]
+Description=Private Markdown handoffs for web ChatGPT
+After=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=10
+
+[Service]
+Type=exec
+ExecStart=@EXECUTABLE@ --config @CONFIG@ run
+LoadCredentialEncrypted=@CREDENTIAL@
+RuntimeDirectory=arc-relay
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+Restart=on-failure
+RestartSec=5
+RestartPreventExitStatus=78
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

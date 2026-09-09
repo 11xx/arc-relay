@@ -1,0 +1,94 @@
+import json
+import os
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+from arc_relay.runtime import unit
+
+
+def test_foreground_runtime_uses_service_credential(tmp_path):
+    binary = tmp_path / "tunnel-client"
+    binary.write_text(
+        "#!"
+        + sys.executable
+        + "\n"
+        + """import json,os,sys
+profile=json.load(open(sys.argv[-1]))
+print(json.dumps({"verb":sys.argv[1],"profile":profile,"key_in_environment":"CONTROL_PLANE_API_KEY" in os.environ}))
+"""
+    )
+    binary.chmod(0o755)
+    config = tmp_path / "runtime.toml"
+    config.write_text(f'tunnel_id = "tunnel_synthetic"\ntunnel_client = "{binary}"\n')
+    creds = tmp_path / "credentials"
+    creds.mkdir()
+    (creds / "arc-relay-api-key").write_text("synthetic-secret")
+    env = {k: v for k, v in os.environ.items() if k != "CONTROL_PLANE_API_KEY"}
+    env.update(CREDENTIALS_DIRECTORY=str(creds), XDG_RUNTIME_DIR=str(tmp_path / "run"))
+    code = "from arc_relay.runtime import main; main()"
+    result = subprocess.run(
+        [sys.executable, "-c", code, "--config", str(config), "run"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "synthetic-secret" not in result.stdout + result.stderr
+    output = json.loads(result.stdout)
+    assert output["verb"] == "run" and not output["key_in_environment"]
+    profile = output["profile"]
+    assert profile["control_plane"]["api_key"] == f"file:{creds}/arc-relay-api-key"
+    command = shlex.split(profile["mcp"]["commands"][0]["command"])
+    assert command[:5] == [
+        "/usr/bin/env",
+        "-u",
+        "CONTROL_PLANE_API_KEY",
+        "-u",
+        "CREDENTIALS_DIRECTORY",
+    ]
+    assert command[-3:] == ["-m", "arc_relay", "serve"]
+    generated = tmp_path / "run/arc-relay/tunnel.json"
+    assert generated.stat().st_mode & 0o777 == 0o600
+
+
+def test_missing_credential_fails_without_starting(tmp_path):
+    binary = Path("/usr/bin/false")
+    config = tmp_path / "runtime.toml"
+    config.write_text(f'tunnel_id="tunnel_example"\ntunnel_client="{binary}"\n')
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in {"CONTROL_PLANE_API_KEY", "CREDENTIALS_DIRECTORY"}
+    }
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from arc_relay.runtime import main; main()",
+            "--config",
+            str(config),
+            "run",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 78
+    assert "service credential" in result.stderr
+
+
+def test_unit_quotes_paths_and_keeps_one_supervisor():
+    output = unit(
+        "/home/example/100% tools/runtime",
+        "/home/example/runtime.toml",
+        "/home/example/key.cred",
+    )
+    assert "100%% tools/runtime" in output
+    assert (
+        'LoadCredentialEncrypted="arc-relay-api-key:/home/example/key.cred"' in output
+    )
+    assert "Restart=on-failure" in output
+    assert "runtimes connect" not in output
