@@ -51,6 +51,25 @@ def load_config(path):
     return config, binary
 
 
+def codex_home(config, root):
+    """The Codex home tunnel-client's Codex bridge runs against.
+
+    The bridge starts long-lived Codex app-servers that hold whatever login
+    their home carries, so the relay never lends it the operator's own. A
+    relay-owned directory holds no login unless one is made there;
+    `codex_home` in the configuration names a different home explicitly.
+    """
+    configured = config.get("codex_home")
+    if configured:
+        path = Path(configured).expanduser()
+        if not path.is_absolute():
+            raise ValueError("codex_home must be absolute")
+        return path
+    path = root / "codex"
+    path.mkdir(exist_ok=True, mode=0o700)
+    return path
+
+
 def credential_reference():
     directory = os.environ.get("CREDENTIALS_DIRECTORY")
     if directory:
@@ -190,6 +209,12 @@ def main():
             if not ai_home.is_absolute():
                 raise ValueError("ai_home must be absolute")
             environment["XDG_AI_HOME"] = str(ai_home)
+        environment["CODEX_HOME"] = str(codex_home(config, root))
+        print(
+            f"arc-relay-runtime: Codex bridge home {environment['CODEX_HOME']}",
+            file=sys.stderr,
+            flush=True,
+        )
         os.execve(
             str(binary), [str(binary), args.command, "--config", str(path)], environment
         )

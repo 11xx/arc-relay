@@ -117,6 +117,13 @@ tunnel_id = "tunnel_EXAMPLE"
 ai_home = "~/.local/ai"
 ```
 
+tunnel-client carries a Codex bridge that starts long-lived Codex app-servers,
+and each one holds the login found in its Codex home. The runtime therefore
+gives tunnel-client a relay-owned `CODEX_HOME` under the runtime directory,
+which holds no login, and never passes on the operator's. To give the bridge a
+login deliberately, name its home with `codex_home = "/absolute/path"` and sign
+in there. The runtime prints the home it chose when it starts.
+
 XDG_AI_HOME in the service environment takes precedence over ai_home. Install
 the official pinned tunnel-client binary and verify its release checksum; the
 Python package does not download or update it automatically.

@@ -16,7 +16,7 @@ def test_foreground_runtime_uses_service_credential(tmp_path):
         + "\n"
         + """import json,os,sys
 profile=json.load(open(sys.argv[-1]))
-print(json.dumps({"verb":sys.argv[1],"profile":profile,"key_in_environment":"CONTROL_PLANE_API_KEY" in os.environ}))
+print(json.dumps({"verb":sys.argv[1],"profile":profile,"key_in_environment":"CONTROL_PLANE_API_KEY" in os.environ,"codex_home":os.environ.get("CODEX_HOME")}))
 """
     )
     binary.chmod(0o755)
@@ -51,6 +51,77 @@ print(json.dumps({"verb":sys.argv[1],"profile":profile,"key_in_environment":"CON
     assert command[-3:] == ["-m", "arc_relay", "serve"]
     generated = tmp_path / "run/arc-relay/tunnel.json"
     assert generated.stat().st_mode & 0o777 == 0o600
+
+
+def fake_tunnel_client(tmp_path):
+    binary = tmp_path / "tunnel-client"
+    binary.write_text(
+        "#!"
+        + sys.executable
+        + "\nimport json,os\nprint(json.dumps({'codex_home': os.environ.get('CODEX_HOME')}))\n"
+    )
+    binary.chmod(0o755)
+    return binary
+
+
+def run_with_config(tmp_path, config_text):
+    config = tmp_path / "runtime.toml"
+    config.write_text(config_text)
+    env = {k: v for k, v in os.environ.items() if k != "CREDENTIALS_DIRECTORY"}
+    env.update(
+        CONTROL_PLANE_API_KEY="synthetic-secret",
+        XDG_RUNTIME_DIR=str(tmp_path / "run"),
+        CODEX_HOME=str(tmp_path / "operator-codex"),
+    )
+    return subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from arc_relay.runtime import main; main()",
+            "--config",
+            str(config),
+            "run",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_codex_bridge_never_inherits_the_operator_codex_home(tmp_path):
+    binary = fake_tunnel_client(tmp_path)
+    result = run_with_config(
+        tmp_path, f'tunnel_id = "tunnel_synthetic"\ntunnel_client = "{binary}"\n'
+    )
+    assert result.returncode == 0, result.stderr
+    relay_home = tmp_path / "run/arc-relay/codex"
+    assert json.loads(result.stdout)["codex_home"] == str(relay_home)
+    assert relay_home.is_dir() and relay_home.stat().st_mode & 0o777 == 0o700
+    assert f"Codex bridge home {relay_home}" in result.stderr
+
+
+def test_configured_codex_home_is_used_as_named(tmp_path):
+    binary = fake_tunnel_client(tmp_path)
+    chosen = tmp_path / "bridge-codex"
+    result = run_with_config(
+        tmp_path,
+        f'tunnel_id = "tunnel_synthetic"\ntunnel_client = "{binary}"\n'
+        f'codex_home = "{chosen}"\n',
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["codex_home"] == str(chosen)
+
+
+def test_relative_codex_home_is_refused(tmp_path):
+    binary = fake_tunnel_client(tmp_path)
+    result = run_with_config(
+        tmp_path,
+        f'tunnel_id = "tunnel_synthetic"\ntunnel_client = "{binary}"\n'
+        'codex_home = "relative/codex"\n',
+    )
+    assert result.returncode == 78
+    assert "codex_home must be absolute" in result.stderr
 
 
 def test_missing_credential_fails_without_starting(tmp_path):
