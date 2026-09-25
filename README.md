@@ -175,7 +175,7 @@ uv run ruff check src tests
 uv run ruff format --check src tests
 uv build
 uv export --locked --no-dev --no-emit-project --no-hashes -o dist/constraints.txt
-uv tool install --force --constraints dist/constraints.txt dist/arc_relay-2026.9.9-py3-none-any.whl
+uv tool install --force --constraints dist/constraints.txt dist/arc_relay-2026.9.25-py3-none-any.whl
 ```
 
 Use the wheel matching the selected package version. Retain the previous
