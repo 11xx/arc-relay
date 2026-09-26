@@ -177,13 +177,19 @@ class Store:
             for path in self.root.iterdir():
                 if not KEY.fullmatch(path.name) or not self.revisions(path.name):
                     continue
-                item = self.receipt(path.name)
+                try:
+                    item = self.receipt(path.name)
+                except (ValueError, OSError):
+                    continue
                 if project and item["project"] != project:
                     continue
                 if cutoff and parse_time(item["saved_at"]) < cutoff:
                     continue
                 if query and query.casefold() not in item["title"].casefold():
-                    body = self.read(path.name, item["revision"])["markdown"]
+                    try:
+                        body = self.read(path.name, item["revision"])["markdown"]
+                    except (ValueError, OSError):
+                        continue
                     if query.casefold() not in body.casefold():
                         continue
                 rows.append(Summary.model_validate(item).model_dump())

@@ -41,6 +41,10 @@ query matches titles first, then reads a body's exact recorded revision if
 needed. Disk scanning is proportional to the store, even though returned
 context is bounded. Search indexing is not part of this contract.
 
+A document whose metadata fails validation, or whose body a query cannot read
+and verify, is left out of the listing; the rest of the store is still listed.
+Reading that document reports the failure.
+
 Each page is a live view. New revisions between offset requests may change
 membership or ordering; pagination does not promise a frozen snapshot. Start
 with one page, narrow the selection, and fetch more only when the task needs
