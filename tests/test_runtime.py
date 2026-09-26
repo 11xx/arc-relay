@@ -209,3 +209,27 @@ def test_systemd_loads_rendered_credential(tmp_path):
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_relative_xdg_directories_exit_with_configuration_status(tmp_path):
+    for variable, command in [
+        ("XDG_CONFIG_HOME", "run"),
+        ("XDG_CONFIG_HOME", "unit"),
+        ("XDG_STATE_HOME", "unit"),
+    ]:
+        env = {**os.environ, variable: "relative/directory"}
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "from arc_relay.runtime import main; main()",
+                command,
+            ],
+            env=env,
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 78, (variable, command, result.stderr)
+        assert f"{variable} must be absolute" in result.stderr

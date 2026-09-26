@@ -174,7 +174,9 @@ def main():
     parser.add_argument(
         "--version", action="version", version="%(prog)s " + version("arc-relay")
     )
-    parser.add_argument("--config", type=Path, default=config_path())
+    parser.add_argument(
+        "--config", type=Path, help="Default: $XDG_CONFIG_HOME/arc-relay/runtime.toml"
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser(
         "run", help="Foreground tunnel process; systemd owns restart behavior"
@@ -188,13 +190,17 @@ def main():
     render.add_argument(
         "--credential",
         type=Path,
-        default=xdg_path("XDG_STATE_HOME", ".local/state")
-        / "arc-relay/runtime-key.cred",
+        help="Default: $XDG_STATE_HOME/arc-relay/runtime-key.cred",
     )
     args = parser.parse_args()
     try:
+        args.config = args.config or config_path()
         if args.command == "unit":
-            print(unit(args.executable, args.config, args.credential), end="")
+            credential = args.credential or (
+                xdg_path("XDG_STATE_HOME", ".local/state")
+                / "arc-relay/runtime-key.cred"
+            )
+            print(unit(args.executable, args.config, credential), end="")
             return
         if args.command == "status":
             result = status()
