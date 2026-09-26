@@ -195,8 +195,7 @@ def test_title_search_does_not_open_body_and_cli_json(tmp_path):
     store.save("visible", "Find Me", "# Secret text")
     (store.root / "visible/00000001/handoff.md").unlink()
     assert store.listing(query="find me")["total"] == 1
-    with pytest.raises(FileNotFoundError):
-        store.listing(query="secret")
+    assert store.listing(query="secret")["total"] == 0
     result = subprocess.run(
         [
             sys.executable,
@@ -212,3 +211,19 @@ def test_title_search_does_not_open_body_and_cli_json(tmp_path):
         check=True,
     )
     assert json.loads(result.stdout)["items"][0]["key"] == "visible"
+
+
+def test_one_invalid_document_does_not_hide_the_rest(tmp_path):
+    store = Store(tmp_path / "store")
+    store.save("healthy", "Healthy", "# Keep listing me")
+    store.save("broken", "Broken", "# Keep listing me")
+    store.save("tampered", "Tampered", "# Keep listing me")
+    (store.root / "broken/00000001/metadata.json").write_text("{}")
+    (store.root / "tampered/00000001/handoff.md").write_text("# Rewritten")
+    assert [item["key"] for item in store.listing()["items"]] == [
+        "tampered",
+        "healthy",
+    ]
+    assert [item["key"] for item in store.listing(query="keep")["items"]] == ["healthy"]
+    with pytest.raises(ValueError):
+        store.read("broken")

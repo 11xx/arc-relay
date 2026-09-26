@@ -209,3 +209,119 @@ def test_systemd_loads_rendered_credential(tmp_path):
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_relative_xdg_directories_exit_with_configuration_status(tmp_path):
+    for variable, command in [
+        ("XDG_CONFIG_HOME", "run"),
+        ("XDG_CONFIG_HOME", "unit"),
+        ("XDG_STATE_HOME", "unit"),
+    ]:
+        env = {**os.environ, variable: "relative/directory"}
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                "from arc_relay.runtime import main; main()",
+                command,
+            ],
+            env=env,
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 78, (variable, command, result.stderr)
+        assert f"{variable} must be absolute" in result.stderr
+
+
+def fake_process(proc, pid, cgroup, argv, environ=None):
+    entry = proc / str(pid)
+    entry.mkdir(parents=True)
+    (entry / "cgroup").write_text(f"0::{cgroup}\n")
+    (entry / "cmdline").write_bytes(b"\0".join(arg.encode() for arg in argv) + b"\0")
+    if environ is not None:
+        (entry / "environ").write_bytes(
+            b"".join(f"{k}={v}\0".encode() for k, v in environ.items())
+        )
+
+
+def test_doctor_names_codex_app_servers_in_the_relay_cgroup(
+    tmp_path, monkeypatch, capsys
+):
+    from arc_relay import runtime
+
+    service = "/user.slice/user-1000.slice/user@1000.service/app.slice"
+    proc = tmp_path / "proc"
+    fake_process(
+        proc,
+        101,
+        f"{service}/arc-relay.service",
+        ["/opt/codex/bin/codex", "app-server"],
+        {"PATH": "/usr/bin", "CODEX_HOME": "/srv/bridge-codex"},
+    )
+    fake_process(
+        proc,
+        102,
+        f"{service}/arc-relay.service",
+        ["/opt/codex/bin/codex", "app-server"],
+    )
+    fake_process(
+        proc,
+        103,
+        f"{service}/other.service",
+        ["/opt/codex/bin/codex", "app-server"],
+        {"CODEX_HOME": "/home/example/.codex"},
+    )
+    fake_process(proc, 104, f"{service}/arc-relay.service", ["tunnel-client", "run"])
+    fake_process(
+        proc,
+        105,
+        f"{service}/arc-relay.service",
+        ["/usr/bin/node", "/opt/codex/codex.js", "app-server"],
+        {"PATH": "/usr/bin"},
+    )
+    (proc / "self").mkdir()
+    monkeypatch.setattr(runtime, "PROC", proc)
+    binary = fake_tunnel_client(tmp_path)
+    config = tmp_path / "runtime.toml"
+    config.write_text(f'tunnel_id = "tunnel_synthetic"\ntunnel_client = "{binary}"\n')
+    monkeypatch.setenv("CONTROL_PLANE_API_KEY", "synthetic-secret")
+    monkeypatch.delenv("CREDENTIALS_DIRECTORY", raising=False)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "run"))
+    executed = []
+    monkeypatch.setattr(runtime.os, "execve", lambda *call: executed.append(call))
+    monkeypatch.setattr(
+        sys, "argv", ["arc-relay-runtime", "--config", str(config), "doctor"]
+    )
+    runtime.main()
+    report = capsys.readouterr().err
+    assert executed and executed[0][1][1] == "doctor"
+    assert (
+        "Codex app-server pid 101 in arc-relay.service: CODEX_HOME /srv/bridge-codex"
+        in report
+    )
+    assert (
+        "Codex app-server pid 102 in arc-relay.service: CODEX_HOME unreadable" in report
+    )
+    assert "Codex app-server pid 105 in arc-relay.service: CODEX_HOME unset" in report
+    assert "103" not in report and "104" not in report
+
+
+def test_doctor_reports_when_no_codex_app_server_runs(tmp_path, monkeypatch, capsys):
+    from arc_relay import runtime
+
+    (tmp_path / "proc").mkdir()
+    monkeypatch.setattr(runtime, "PROC", tmp_path / "proc")
+    binary = fake_tunnel_client(tmp_path)
+    config = tmp_path / "runtime.toml"
+    config.write_text(f'tunnel_id = "tunnel_synthetic"\ntunnel_client = "{binary}"\n')
+    monkeypatch.setenv("CONTROL_PLANE_API_KEY", "synthetic-secret")
+    monkeypatch.delenv("CREDENTIALS_DIRECTORY", raising=False)
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "run"))
+    monkeypatch.setattr(runtime.os, "execve", lambda *call: None)
+    monkeypatch.setattr(
+        sys, "argv", ["arc-relay-runtime", "--config", str(config), "doctor"]
+    )
+    runtime.main()
+    assert "no Codex app-server in arc-relay.service" in capsys.readouterr().err

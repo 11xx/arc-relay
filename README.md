@@ -123,6 +123,9 @@ gives tunnel-client a relay-owned `CODEX_HOME` under the runtime directory,
 which holds no login, and never passes on the operator's. To give the bridge a
 login deliberately, name its home with `codex_home = "/absolute/path"` and sign
 in there. The runtime prints the home it chose when it starts.
+`arc-relay-runtime doctor` lists each Codex app-server in the
+`arc-relay.service` cgroup with the `CODEX_HOME` it runs against, then runs
+tunnel-client's own checks.
 
 XDG_AI_HOME in the service environment takes precedence over ai_home. Install
 the official pinned tunnel-client binary and verify its release checksum; the

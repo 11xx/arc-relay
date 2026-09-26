@@ -2,16 +2,19 @@ import subprocess
 import sys
 import tomllib
 from datetime import date
-from importlib.metadata import version
 from itertools import pairwise
 from pathlib import Path
 
 from packaging.version import Version
 
 
-def test_release_uses_a_real_date_and_optional_positive_same_day_counter():
+def manifest_version():
     manifest = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text())
-    raw = manifest["project"]["version"]
+    return manifest["project"]["version"]
+
+
+def test_release_uses_a_real_date_and_optional_positive_same_day_counter():
+    raw = manifest_version()
     parsed = Version(raw)
     fields = raw.split(".")
     assert len(fields) in {3, 4}
@@ -35,7 +38,7 @@ def test_pep440_orders_same_day_releases_before_the_next_date():
     assert Version("2026.9.9.0") == Version("2026.9.9")
 
 
-def test_both_cli_entrypoints_report_installed_distribution_version():
+def test_both_cli_entrypoints_report_the_manifest_version():
     for module in ["arc_relay", "arc_relay.runtime"]:
         code = f"from {module} import main; main()"
         result = subprocess.run(
@@ -44,4 +47,4 @@ def test_both_cli_entrypoints_report_installed_distribution_version():
             capture_output=True,
             text=True,
         )
-        assert result.stdout.strip().endswith(" " + version("arc-relay"))
+        assert result.stdout.strip().endswith(" " + manifest_version())

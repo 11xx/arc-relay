@@ -14,6 +14,9 @@ from importlib.metadata import version
 from importlib.resources import files
 from pathlib import Path
 
+PROC = Path("/proc")
+SERVICE = "arc-relay.service"
+
 
 def xdg_path(variable, fallback):
     path = Path(os.environ.get(variable) or Path.home() / fallback)
@@ -68,6 +71,39 @@ def codex_home(config, root):
     path = root / "codex"
     path.mkdir(exist_ok=True, mode=0o700)
     return path
+
+
+def codex_app_servers():
+    """Codex app-servers in the relay service's cgroup, with their CODEX_HOME."""
+    found = []
+    for entry in sorted(PROC.iterdir(), key=lambda path: path.name):
+        if not entry.name.isdecimal():
+            continue
+        try:
+            cgroups = (entry / "cgroup").read_text().splitlines()
+            argv = (entry / "cmdline").read_bytes().split(b"\0")
+        except OSError:
+            continue
+        if not any(SERVICE in line.split("/") for line in cgroups):
+            continue
+        if b"app-server" not in argv or not any(
+            Path(os.fsdecode(arg)).name.startswith("codex") for arg in argv
+        ):
+            continue
+        try:
+            environ = (entry / "environ").read_bytes().split(b"\0")
+            home = next(
+                (
+                    os.fsdecode(item.removeprefix(b"CODEX_HOME="))
+                    for item in environ
+                    if item.startswith(b"CODEX_HOME=")
+                ),
+                "unset (Codex falls back to the user's default home)",
+            )
+        except OSError:
+            home = "unreadable"
+        found.append((int(entry.name), home))
+    return found
 
 
 def credential_reference():
@@ -174,12 +210,17 @@ def main():
     parser.add_argument(
         "--version", action="version", version="%(prog)s " + version("arc-relay")
     )
-    parser.add_argument("--config", type=Path, default=config_path())
+    parser.add_argument(
+        "--config", type=Path, help="Default: $XDG_CONFIG_HOME/arc-relay/runtime.toml"
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser(
         "run", help="Foreground tunnel process; systemd owns restart behavior"
     )
-    sub.add_parser("doctor", help="Validate the generated tunnel configuration")
+    sub.add_parser(
+        "doctor",
+        help="List the service's Codex app-servers; validate the tunnel configuration",
+    )
     sub.add_parser("status", help="Check the local readiness endpoint")
     render = sub.add_parser("unit", help="Print a portable user-service unit")
     render.add_argument(
@@ -188,13 +229,17 @@ def main():
     render.add_argument(
         "--credential",
         type=Path,
-        default=xdg_path("XDG_STATE_HOME", ".local/state")
-        / "arc-relay/runtime-key.cred",
+        help="Default: $XDG_STATE_HOME/arc-relay/runtime-key.cred",
     )
     args = parser.parse_args()
     try:
+        args.config = args.config or config_path()
         if args.command == "unit":
-            print(unit(args.executable, args.config, args.credential), end="")
+            credential = args.credential or (
+                xdg_path("XDG_STATE_HOME", ".local/state")
+                / "arc-relay/runtime-key.cred"
+            )
+            print(unit(args.executable, args.config, credential), end="")
             return
         if args.command == "status":
             result = status()
@@ -215,6 +260,20 @@ def main():
             file=sys.stderr,
             flush=True,
         )
+        if args.command == "doctor":
+            servers = codex_app_servers()
+            for pid, home in servers:
+                print(
+                    f"arc-relay-runtime: Codex app-server pid {pid} in {SERVICE}: "
+                    f"CODEX_HOME {home}",
+                    file=sys.stderr,
+                )
+            if not servers:
+                print(
+                    f"arc-relay-runtime: no Codex app-server in {SERVICE}",
+                    file=sys.stderr,
+                )
+            sys.stderr.flush()
         os.execve(
             str(binary), [str(binary), args.command, "--config", str(path)], environment
         )
