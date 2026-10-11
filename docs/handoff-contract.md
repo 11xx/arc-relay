@@ -71,14 +71,14 @@ configured authenticated tunnel defines access. The relay has no tool for
 arbitrary filesystem paths, shell commands, deleting history or publishing
 content. Logs and service configuration must not contain API-key values.
 
-## Arc and Iterum boundaries
+## Arc and Karst boundaries
 
 Arc imports should pin a particular relay revision and digest. Do not invent
 an Arc recording/session coordinate from a relay key. Import is an explicit
 adapter operation with its own receipt; revising the relay document must not
 silently rewrite an accepted Arc plan.
 
-Iterum's capture relay is a distinct product surface. It may reuse these
+Karst's capture relay is a distinct product surface. It may reuse these
 transport/revision mechanics, but archival evidence, analyser observations and
 human curation have their own model. A handoff summary is an authored source in
 its own right, not a lossless conversation export.
