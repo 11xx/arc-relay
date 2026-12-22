@@ -2,6 +2,7 @@
 name = "arc-relay"
 version = "2026.9.25"
 description = "Local Markdown handoffs for web chats and coding agents"
+license = "Unlicense"
 requires-python = ">=3.11"
 dependencies = ["mcp>=2,<3", "pydantic>=2,<3"]
 
